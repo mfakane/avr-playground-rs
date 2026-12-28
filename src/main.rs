@@ -27,8 +27,8 @@ fn main() -> ! {
     let dp = avr_device::attiny402::Peripherals::take().unwrap();
 
     // Configure PA7 (LED) as output and PA1 (ADC input) as input
-    dp.PORTA.dir.write(|w| w.pa7().set_bit().pa1().clear_bit());
-    dp.PORTMUX.ctrlc.write(|w| w.tca00().alternate());
+    dp.PORTA.dir().write(|w| w.pa7().set_bit().pa1().clear_bit());
+    dp.PORTMUX.ctrlc().write(|w| w.tca00().alternate());
 
     adc_init(&dp.ADC0);
     pwm_init(&dp.TCA0);
@@ -46,26 +46,29 @@ fn main() -> ! {
 }
 
 fn adc_init(adc: &avr_device::attiny402::ADC0) {
-    adc.muxpos.write(|w| w.muxpos().ain1());
-    adc.ctrlc.write(|w| w.refsel().vddref().presc().div16());
-    adc.ctrla.write(|w| w.enable().set_bit());
+    adc.muxpos().write(|w| w.muxpos().ain1());
+    adc.ctrlc().write(|w| w.refsel().vddref().presc().div16());
+    adc.ctrla().write(|w| w.enable().set_bit());
 }
 
 fn adc_read(adc: &avr_device::attiny402::ADC0) -> u16 {
-    adc.command.write(|w| w.stconv().set_bit());
-    while adc.intflags.read().resrdy().bit_is_clear() {}
-    adc.intflags.write(|w| w.resrdy().set_bit());
-    return adc.res.read().bits();
+    adc.command().write(|w| w.stconv().set_bit());
+    while adc.intflags().read().resrdy().bit_is_clear() {}
+    adc.intflags().write(|w| w.resrdy().set_bit());
+    return adc.res().read().bits();
 }
 
 fn pwm_init(tca: &avr_device::attiny402::TCA0) {
     tca.single_ctrld().write(|w| w.splitm().clear_bit());
-    tca.single_per().write(|w| w.bits(0xFF));
-    tca.single_cmp0().write(|w| w.bits(0));
+    // SAFETY: 0xFF is a valid 16-bit period value for TCA0 in single mode.
+    tca.single_per().write(|w| unsafe { w.bits(0xFF) });
+    // SAFETY: 0 is a valid compare value; it only sets the initial duty cycle.
+    tca.single_cmp0().write(|w| unsafe { w.bits(0) });
     tca.single_ctrlb().write(|w| w.wgmode().singleslope().cmp0en().set_bit());
     tca.single_ctrla().write(|w| w.enable().set_bit().clksel().div8());
 }
 
 fn pwm_set_duty(tca: &avr_device::attiny402::TCA0, duty: u8) {
-    tca.single_cmp0().write(|w| w.bits(duty as u16));
+    // SAFETY: duty is a u8 widened to u16, always within the 0..=0xFF period.
+    tca.single_cmp0().write(|w| unsafe { w.bits(duty as u16) });
 }
